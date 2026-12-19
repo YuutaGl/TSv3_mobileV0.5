@@ -70,6 +70,8 @@ class OverdueFragment : Fragment() {
             val category: TextView = v.findViewById(R.id.category)
             val address: TextView = v.findViewById(R.id.address)
             val service: TextView = v.findViewById(R.id.service)
+            val timer: TextView = v.findViewById(R.id.timer)
+            val closed: TextView = v.findViewById(R.id.closed)
         }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = Holder(
             LayoutInflater.from(p.context).inflate(R.layout.item_overdue, p, false))
@@ -77,8 +79,16 @@ class OverdueFragment : Fragment() {
             val i = data[pos]
             h.number.text = i.number
             h.days.text = "${i.overdueDays} дн."
-            h.category.text = i.category
+            h.category.text = listOfNotNull(
+                i.category,
+                i.slaLabel.takeIf { it.isNotBlank() }?.let { "SLA: $it" }
+            ).joinToString(" · ")
             h.address.text = i.address.ifBlank { "Адрес не указан" }
+            h.timer.text = listOfNotNull(
+                i.overdueLabel.takeIf { it.isNotBlank() },
+                i.deadlineFull.takeIf { it.isNotBlank() }?.let { "Срок: $it" }
+            ).joinToString(" · ")
+            h.closed.text = i.closedAtFull.takeIf { it.isNotBlank() }?.let { "Закрыта: $it" }.orEmpty()
             h.service.text = i.service
         }
         override fun getItemCount() = data.size

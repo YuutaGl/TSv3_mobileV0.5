@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="12dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/brand" android:textColor="@color/accent"
+                android:textSize="12sp" android:textStyle="bold" />
+            <Button android:id="@+id/newTicket" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/new_ticket"
+                android:textAllCaps="false" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="12dp"
+            android:gravity="center">
+
+            <com.tsv3.mobile.ui.main.RingCounter android:id="@+id/ringTotal"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="110dp"
+                app:ringCaption="@string/tab_tickets" app:ringColor="@color/accent"
+                xmlns:app="http://schemas.android.com/apk/res-auto" />
+            <com.tsv3.mobile.ui.main.RingCounter android:id="@+id/ringDone"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="110dp"
+                app:ringCaption="@string/tab_analytics" app:ringColor="@color/tone_done"
+                xmlns:app="http://schemas.android.com/apk/res-auto" />
+            <com.tsv3.mobile.ui.main.RingCounter android:id="@+id/ringOverdue"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="110dp"
+                app:ringCaption="@string/tab_overdue" app:ringColor="@color/tone_overdue"
+                xmlns:app="http://schemas.android.com/apk/res-auto" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/feedTitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/feed_title"
+            android:textColor="@color/text" android:textSize="17sp" android:textStyle="bold"
+            android:layout_marginTop="16dp" />
+        <TextView android:id="@+id/feedCount" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="12sp" />
+
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/feedList"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" android:layout_marginTop="8dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center" android:layout_marginTop="10dp">
+            <Button android:id="@+id/feedPrev" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/feed_prev" android:textAllCaps="false" />
+            <TextView android:id="@+id/feedPage" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:gravity="center"
+                android:textColor="@color/muted" android:textSize="12sp" />
+            <Button android:id="@+id/feedNext" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="@string/feed_next" android:textAllCaps="false" />
+        </LinearLayout>
+
+        <ProgressBar android:id="@+id/progress" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

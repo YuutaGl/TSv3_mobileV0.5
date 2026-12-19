@@ -4,6 +4,10 @@
 
     <include android:id="@+id/filters" layout="@layout/filter_panel" />
 
+    <Button android:id="@+id/loadMore" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="Загрузить ещё"
+        android:textAllCaps="false" android:visibility="gone" />
+
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1">
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout

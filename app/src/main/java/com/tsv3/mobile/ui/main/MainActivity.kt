@@ -9,6 +9,7 @@ import android.view.MenuItem
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -26,7 +27,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     val filters = MutableLiveData(TicketFilters())
     val refreshTick = MutableLiveData(0L)
-    private var currentTab = R.id.nav_tickets
+    private var currentTab = R.id.nav_home
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +40,7 @@ class MainActivity : AppCompatActivity() {
             currentTab = item.itemId
             switchFragment(
                 when (item.itemId) {
+                    R.id.nav_home -> HomeFragment()
                     R.id.nav_overdue -> OverdueFragment()
                     R.id.nav_map -> TicketsMapFragment()
                     R.id.nav_analytics -> AnalyticsFragment()
@@ -49,7 +51,7 @@ class MainActivity : AppCompatActivity() {
             updateTitle()
             true
         }
-        if (savedInstanceState == null) switchFragment(TicketsListFragment())
+        if (savedInstanceState == null) switchFragment(HomeFragment())
         updateTitle()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) !=
@@ -68,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateTitle() {
         supportActionBar?.title = getString(R.string.app_name)
         supportActionBar?.subtitle = when (currentTab) {
+            R.id.nav_home -> getString(R.string.tab_home)
             R.id.nav_overdue -> getString(R.string.tab_overdue)
             R.id.nav_map -> getString(R.string.tab_map)
             R.id.nav_analytics -> getString(R.string.tab_analytics)
@@ -96,6 +99,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_about -> {
+            val app = application as App
+            val url = app.serverConfig.baseUrl ?: "не настроен"
+            AlertDialog.Builder(this)
+                .setTitle(R.string.tab_about)
+                .setMessage("ЕКЦ 109 · мобильный портал V0.5\nАдрес сервера: $url\nТема: ${app.themeStore.theme}")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            true
+        }
         R.id.action_server -> {
             startActivity(Intent(this, ServerSetupActivity::class.java))
             true

@@ -112,7 +112,12 @@ class TicketsMapFragment : Fragment() {
     private fun loadPoints(force: Boolean) {
         loadJob?.cancel()
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val box = binding.map.boundingBox ?: return@launch
+            // Первая загрузка — по границам города из конфига: все заявки видны сразу,
+            // а не только 6 точек в текущем зуме. Дальше — по области экрана.
+            val cfgBounds = config
+            val box = if (lastBox == null && cfgBounds != null) {
+                BoundingBox(cfgBounds.north, cfgBounds.east, cfgBounds.south, cfgBounds.west)
+            } else binding.map.boundingBox ?: return@launch
             if (!force && lastBox != null && boxesClose(lastBox!!, box)) return@launch
             lastBox = box
             binding.progress.visibility = View.VISIBLE
@@ -125,6 +130,10 @@ class TicketsMapFragment : Fragment() {
                     query = f.query, dateFrom = f.dateFrom, dateTo = f.dateTo
                 )
                 renderMarkers(r.points)
+                if (r.points.isNotEmpty()) {
+                    val box = org.osmdroid.util.BoundingBox.fromGeoPoints(r.points.map { GeoPoint(it.lat, it.lon) })
+                    binding.map.zoomToBoundingBox(box, true)
+                }
                 binding.pointsCount.text = if (r.truncated) {
                     getString(R.string.map_truncated, r.points.size, r.totalInView)
                 } else getString(R.string.map_points, r.points.size)

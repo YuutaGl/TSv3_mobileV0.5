@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Тёмная тема: выбирается системой при MODE_NIGHT_YES / ночи. -->
+    <color name="ic_launcher_background">#0A1120</color>
+    <color name="bg">#060A13</color>
+    <color name="bg_panel">#101A2D</color>
+    <color name="bg_panel_soft">#0E1729</color>
+    <color name="bg_input">#070D1A</color>
+    <color name="border">#26355A</color>
+    <color name="text">#E8EEFC</color>
+    <color name="muted">#93A4C4</color>
+    <color name="faint">#6B7C9E</color>
+    <color name="accent">#38BDF8</color>
+    <color name="accent_deep">#2563EB</color>
+    <color name="tone_new">#38BDF8</color>
+    <color name="tone_work">#FBBF24</color>
+    <color name="tone_done">#34D399</color>
+    <color name="tone_overdue">#FB7185</color>
+</resources>

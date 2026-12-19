@@ -24,7 +24,11 @@ data class TicketItem(
     val status: String,
     val createdAt: String,
     val description: String = "",
-    val assignee: String = ""
+    val assignee: String = "",
+    val slaLabel: String = "",
+    val deadlineFull: String = "",
+    val overdueLabel: String = "",
+    val closedAtFull: String = ""
 ) {
     val statusTone: String get() = TicketStatus.tone(status)
 
@@ -36,7 +40,11 @@ data class TicketItem(
             status = json.optString("status"),
             createdAt = json.optString("created_at"),
             description = json.optString("description"),
-            assignee = json.optString("assignee")
+            assignee = json.optString("assignee"),
+            slaLabel = json.optString("sla_label"),
+            deadlineFull = json.optString("deadline_full"),
+            overdueLabel = json.optString("overdue_label"),
+            closedAtFull = json.optString("closed_at_full")
         )
     }
 }
@@ -121,14 +129,20 @@ data class TicketPage(
 
 data class OverdueItem(
     val number: String, val address: String, val category: String,
-    val status: String, val service: String, val createdAt: String, val overdueDays: Int
+    val status: String, val service: String, val createdAt: String, val overdueDays: Int,
+    val slaLabel: String = "", val deadlineFull: String = "",
+    val overdueLabel: String = "", val closedAtFull: String = ""
 ) {
     companion object {
         fun fromJson(json: JSONObject) = OverdueItem(
             number = json.optString("number"), address = json.optString("address"),
             category = json.optString("category"), status = json.optString("status"),
             service = json.optString("service"), createdAt = json.optString("created_at"),
-            overdueDays = json.optInt("overdue_days")
+            overdueDays = json.optInt("overdue_days"),
+            slaLabel = json.optString("sla_label"),
+            deadlineFull = json.optString("deadline_full"),
+            overdueLabel = json.optString("overdue_label"),
+            closedAtFull = json.optString("closed_at_full")
         )
     }
 }
@@ -219,7 +233,9 @@ data class Catalogs(val categories: List<String>, val statuses: List<String>) {
 
 data class MapConfig(
     val centerLat: Double, val centerLon: Double, val zoom: Double,
-    val tiles: Map<String, String>
+    val tiles: Map<String, String>,
+    val west: Double = 56.95, val south: Double = 50.12,
+    val east: Double = 57.36, val north: Double = 50.42
 ) {
     companion object {
         fun fromJson(json: JSONObject): MapConfig {
@@ -227,11 +243,16 @@ data class MapConfig(
             val tilesJson = json.optJSONObject("tiles")
             val tiles = mutableMapOf<String, String>()
             tilesJson?.keys()?.forEach { key -> tiles[key] = tilesJson.optString(key) }
+            val bounds = json.optJSONObject("bounds")
             return MapConfig(
                 centerLat = center?.optDouble(0, 50.2839) ?: 50.2839,
                 centerLon = center?.optDouble(1, 57.167) ?: 57.167,
                 zoom = json.optDouble("zoom", 12.0),
-                tiles = tiles
+                tiles = tiles,
+                west = bounds?.optDouble("west", 56.95) ?: 56.95,
+                south = bounds?.optDouble("south", 50.12) ?: 50.12,
+                east = bounds?.optDouble("east", 57.36) ?: 57.36,
+                north = bounds?.optDouble("north", 50.42) ?: 50.42
             )
         }
     }

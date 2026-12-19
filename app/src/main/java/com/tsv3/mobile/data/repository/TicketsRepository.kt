@@ -8,11 +8,13 @@ import com.tsv3.mobile.data.network.dto.MapPoint
 import com.tsv3.mobile.data.network.dto.MapPointsResponse
 import com.tsv3.mobile.data.network.dto.OverdueItem
 import com.tsv3.mobile.data.network.dto.Profile
+import com.tsv3.mobile.data.network.dto.TicketItem
 import com.tsv3.mobile.data.network.dto.TicketPage
 import org.json.JSONObject
 import java.net.URLEncoder
 
-private const val MAX_POINTS = 800
+// Все 125 заявок должны быть видны сразу: лимит сервера 2000, запас с запасом.
+private const val MAX_POINTS = 2000
 private const val MAX_QUERY = 200
 
 /** Фильтры, общие для вкладок «Заявки», «Просрочки» и «Аналитика». */
@@ -37,6 +39,30 @@ class TicketsRepository(private val api: ApiClient) {
         if (f.query.length >= 2) params.add("q" to f.query.take(MAX_QUERY))
         val qs = params.joinToString("&") { (k, v) -> "$k=${encode(v)}" }
         return TicketPage.fromJson(api.get("/api/tickets?$qs"))
+    }
+
+    /** Лента с листанием: загружаем все страницы, а не только первые 50. */
+    suspend fun ticketsAll(f: TicketFilters, maxPages: Int = 40): TicketPage {
+        val first = tickets(f, page = 1)
+        val all = first.items.toMutableList()
+        for (page in 2..first.pages.coerceAtMost(maxPages)) {
+            all.addAll(tickets(f, page = page).items)
+        }
+        return TicketPage(all, first.total, 1, 1)
+    }
+
+    suspend fun createTicket(
+        category: String, address: String, description: String, status: String
+    ): TicketItem {
+        val body = org.json.JSONObject()
+            .put("category", category)
+            .put("address", address)
+            .put("description", description)
+            .put("status", status)
+        val response = api.postJson("/api/tickets/new", body)
+        val item = response.optJSONObject("ticket")
+            ?: throw IllegalStateException("Сервер не вернул созданную заявку")
+        return TicketItem.fromJson(item)
     }
 
     suspend fun quickSearch(query: String) = api.get("/api/quick-search?q=${encode(query.take(MAX_QUERY))}")

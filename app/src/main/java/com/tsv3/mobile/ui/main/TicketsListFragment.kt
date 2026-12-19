@@ -23,6 +23,8 @@ class TicketsListFragment : Fragment() {
     private var _binding: FragmentTicketsListBinding? = null
     private val binding get() = _binding!!
     private var loadJob: Job? = null
+    private var page = 1
+    private var totalPages = 1
     private val items = mutableListOf<TicketItem>()
     private val adapter = TicketAdapter(items) { openDetails(it) }
 
@@ -35,7 +37,8 @@ class TicketsListFragment : Fragment() {
         binding.recycler.layoutManager = LinearLayoutManager(requireContext())
         binding.recycler.adapter = adapter
         binding.refresh.setColorSchemeColors(ContextCompat.getColor(requireContext(), R.color.accent))
-        binding.refresh.setOnRefreshListener { load() }
+        binding.refresh.setOnRefreshListener { page = 1; load() }
+        binding.loadMore.setOnClickListener { if (page < totalPages) { page++; load() } }
 
         val host = requireActivity() as MainActivity
         viewLifecycleOwner.lifecycleScope.launch {
@@ -55,9 +58,12 @@ class TicketsListFragment : Fragment() {
             binding.progress.visibility = View.VISIBLE
             try {
                 val f = (requireActivity() as MainActivity).filters.value!!
-                val page = (requireActivity().application as App).tickets.tickets(f)
-                items.clear(); items.addAll(page.items)
+                val result = (requireActivity().application as App).tickets.tickets(f, page = page)
+                totalPages = result.pages.coerceAtLeast(1)
+                if (page == 1) items.clear()
+                items.addAll(result.items)
                 binding.empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                binding.loadMore.visibility = if (page < totalPages) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
             } catch (e: Exception) {
                 binding.empty.visibility = View.VISIBLE
@@ -88,6 +94,7 @@ class TicketsListFragment : Fragment() {
             val status: TextView = v.findViewById(R.id.status)
             val category: TextView = v.findViewById(R.id.category)
             val createdAt: TextView = v.findViewById(R.id.createdAt)
+            val sla: TextView = v.findViewById(R.id.sla)
         }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = Holder(
             LayoutInflater.from(p.context).inflate(R.layout.item_ticket, p, false))
@@ -98,6 +105,11 @@ class TicketsListFragment : Fragment() {
             h.status.text = i.status
             h.category.text = i.category.ifBlank { "Без категории" }
             h.createdAt.text = i.createdAt
+            h.sla.text = listOfNotNull(
+                i.slaLabel.takeIf { it.isNotBlank() }?.let { "SLA: $it" },
+                i.overdueLabel.takeIf { it.isNotBlank() }?.let { "Просрочка: $it" },
+                i.deadlineFull.takeIf { it.isNotBlank() }?.let { "Срок: $it" }
+            ).joinToString(" · ")
             h.status.setBackgroundResource(when (TicketStatus.tone(i.status)) {
                 "new" -> R.drawable.bg_status_new
                 "work" -> R.drawable.bg_status_work

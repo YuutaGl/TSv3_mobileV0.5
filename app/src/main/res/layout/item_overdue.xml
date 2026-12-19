@@ -14,6 +14,10 @@
         android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="6dp" />
     <TextView android:id="@+id/address" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/text" android:textSize="13sp" android:layout_marginTop="6dp" />
+    <TextView android:id="@+id/timer" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/tone_work" android:textSize="12sp" android:layout_marginTop="6dp" />
+    <TextView android:id="@+id/closed" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/faint" android:textSize="12sp" android:layout_marginTop="6dp" />
     <TextView android:id="@+id/service" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/faint" android:textSize="12sp" android:layout_marginTop="6dp" />
 </LinearLayout>

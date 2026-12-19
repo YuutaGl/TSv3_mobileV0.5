@@ -12,8 +12,8 @@ android {
         applicationId = "com.tsv3.mobile"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "V0.3"
+        versionCode = 4
+        versionName = "V0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

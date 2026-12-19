@@ -1,13 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/bg">
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="12dp">
+
         <include android:id="@+id/filters" layout="@layout/filter_panel" />
-        <TextView android:id="@+id/kpi" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="@color/text" android:textSize="13sp" android:padding="8dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="12dp">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="110dp"
+                android:orientation="vertical" android:background="@drawable/bg_panel"
+                android:gravity="center" android:layout_marginEnd="4dp">
+                <TextView android:id="@+id/kpiTotal" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:textColor="@color/text"
+                    android:textSize="26sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/tab_tickets" android:textColor="@color/muted" android:textSize="12sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="110dp"
+                android:orientation="vertical" android:background="@drawable/bg_panel"
+                android:gravity="center" android:layout_marginStart="4dp">
+                <TextView android:id="@+id/kpiOverdue" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:textColor="@color/tone_overdue"
+                    android:textSize="26sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/tab_overdue" android:textColor="@color/muted" android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:background="@drawable/bg_panel"
+            android:padding="12dp" android:layout_marginTop="10dp" android:gravity="center_vertical">
+            <com.tsv3.mobile.ui.main.DonutChart android:id="@+id/donut"
+                android:layout_width="140dp" android:layout_height="140dp" />
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:layout_marginStart="12dp">
+                <TextView android:id="@+id/kpiDone" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/text" android:textSize="14sp" />
+                <TextView android:id="@+id/kpiAvg" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/muted"
+                    android:textSize="13sp" android:layout_marginTop="6dp" />
+                <TextView android:id="@+id/kpiSub" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/muted"
+                    android:textSize="13sp" android:layout_marginTop="6dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView android:id="@+id/trendTitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Заявки по месяцам"
+            android:textColor="@color/text" android:textStyle="bold" android:textSize="15sp"
+            android:layout_marginTop="16dp" />
+        <com.tsv3.mobile.ui.main.TrendChart android:id="@+id/trend"
+            android:layout_width="match_parent" android:layout_height="120dp"
+            android:background="@drawable/bg_panel" android:layout_marginTop="6dp" />
+
         <LinearLayout android:id="@+id/sections" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical" />
+            android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="14dp" />
         <ProgressBar android:id="@+id/progress" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_gravity="center" android:visibility="gone" />
     </LinearLayout>
