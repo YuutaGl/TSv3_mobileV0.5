@@ -3,6 +3,7 @@ package com.tsv3.mobile.ui.main
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -13,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.MutableLiveData
 import com.tsv3.mobile.App
@@ -29,6 +31,17 @@ class MainActivity : AppCompatActivity() {
     val refreshTick = MutableLiveData(0L)
     private var currentTab = R.id.nav_home
 
+    private data class NavItem(val id: Int, val labelRes: Int, val iconRes: Int)
+
+    private val navItems = listOf(
+        NavItem(R.id.nav_home, R.string.tab_home, R.drawable.ic_home),
+        NavItem(R.id.nav_tickets, R.string.tab_tickets, R.drawable.ic_tickets),
+        NavItem(R.id.nav_map, R.string.tab_map, R.drawable.ic_map),
+        NavItem(R.id.nav_overdue, R.string.tab_overdue, R.drawable.ic_overdue),
+        NavItem(R.id.nav_analytics, R.string.tab_analytics, R.drawable.ic_analytics),
+        NavItem(R.id.nav_profile, R.string.tab_profile, R.drawable.ic_profile)
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -36,31 +49,71 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(false)
 
-        binding.bottomNav.setOnItemSelectedListener { item ->
-            currentTab = item.itemId
-            switchFragment(
-                when (item.itemId) {
-                    R.id.nav_home -> HomeFragment()
-                    R.id.nav_overdue -> OverdueFragment()
-                    R.id.nav_map -> TicketsMapFragment()
-                    R.id.nav_analytics -> AnalyticsFragment()
-                    R.id.nav_profile -> ProfileFragment()
-                    else -> TicketsListFragment()
-                }
-            )
-            updateTitle()
-            true
+        if (savedInstanceState != null) {
+            currentTab = savedInstanceState.getInt(KEY_TAB, R.id.nav_home)
         }
-        if (savedInstanceState == null) switchFragment(HomeFragment())
+        buildBottomNav()
+        if (savedInstanceState == null) switchFragment(fragmentFor(currentTab))
+        updateNavSelection()
         updateTitle()
 
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_LOCATION
+        requestLocationPermissionIfNeeded()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, currentTab)
+    }
+
+    private fun buildBottomNav() {
+        val colors = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(
+                ContextCompat.getColor(this, R.color.accent),
+                ContextCompat.getColor(this, R.color.muted)
             )
+        )
+        binding.bottomNav.removeAllViews()
+        navItems.forEach { item ->
+            val view = layoutInflater.inflate(R.layout.item_bottom_nav, binding.bottomNav, false)
+            val icon = view.findViewById<ImageView>(R.id.navIcon)
+            val label = view.findViewById<TextView>(R.id.navLabel)
+            icon.setImageResource(item.iconRes)
+            ImageViewCompat.setImageTintList(icon, colors)
+            label.setText(item.labelRes)
+            label.setTextColor(colors)
+            view.tag = item.id
+            view.contentDescription = getString(item.labelRes)
+            view.setOnClickListener { selectTab(item.id) }
+            binding.bottomNav.addView(view)
         }
+    }
+
+    private fun updateNavSelection() {
+        for (i in 0 until binding.bottomNav.childCount) {
+            val child = binding.bottomNav.getChildAt(i)
+            child.isSelected = child.tag == currentTab
+        }
+    }
+
+    private fun fragmentFor(id: Int): Fragment = when (id) {
+        R.id.nav_home -> HomeFragment()
+        R.id.nav_overdue -> OverdueFragment()
+        R.id.nav_map -> TicketsMapFragment()
+        R.id.nav_analytics -> AnalyticsFragment()
+        R.id.nav_profile -> ProfileFragment()
+        else -> TicketsListFragment()
+    }
+
+    private fun selectTab(id: Int) {
+        if (currentTab == id && supportFragmentManager.findFragmentById(R.id.content) != null) {
+            updateNavSelection()
+            return
+        }
+        currentTab = id
+        switchFragment(fragmentFor(id))
+        updateNavSelection()
+        updateTitle()
     }
 
     private fun switchFragment(fragment: Fragment) {
@@ -76,6 +129,34 @@ class MainActivity : AppCompatActivity() {
             R.id.nav_analytics -> getString(R.string.tab_analytics)
             R.id.nav_profile -> getString(R.string.tab_profile)
             else -> getString(R.string.tab_tickets)
+        }
+    }
+
+    private fun requestLocationPermissionIfNeeded() {
+        if (hasLocationPermission()) return
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ),
+            REQ_LOCATION
+        )
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCATION && hasLocationPermission()) {
+            (supportFragmentManager.findFragmentById(R.id.content) as? TicketsMapFragment)
+                ?.enableLocationOverlay()
         }
     }
 
@@ -104,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             val url = app.serverConfig.baseUrl ?: "не настроен"
             AlertDialog.Builder(this)
                 .setTitle(R.string.tab_about)
-                .setMessage("ЕКЦ 109 · мобильный портал V0.5\nАдрес сервера: $url\nТема: ${app.themeStore.theme}")
+                .setMessage("ЕКЦ 109 · мобильный портал V0.6\nАдрес сервера: $url\nТема: ${app.themeStore.theme}")
                 .setPositiveButton(android.R.string.ok, null)
                 .show()
             true
@@ -122,5 +203,8 @@ class MainActivity : AppCompatActivity() {
         else -> super.onOptionsItemSelected(item)
     }
 
-    companion object { const val REQ_LOCATION = 41 }
+    companion object {
+        const val REQ_LOCATION = 41
+        private const val KEY_TAB = "current_tab"
+    }
 }

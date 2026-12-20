@@ -10,8 +10,6 @@ import android.util.Base64
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.RadioButton
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
@@ -21,6 +19,7 @@ import com.tsv3.mobile.R
 import com.tsv3.mobile.data.config.ThemeStore
 import com.tsv3.mobile.data.network.ApiException
 import com.tsv3.mobile.databinding.FragmentProfileBinding
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
@@ -32,11 +31,14 @@ class ProfileFragment : Fragment() {
     private val pickImage = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
         val uri = result.data?.data ?: return@registerForActivityResult
+        val b = _binding ?: return@registerForActivityResult
+        val app = activity?.application as? App ?: return@registerForActivityResult
         val data = encodeImage(uri) ?: return@registerForActivityResult
         avatarData = data
-        (requireActivity().application as App).themeStore.avatar = data
-        binding.avatar.setImageBitmap(decodeImage(data))
-        viewLifecycleOwner.lifecycleScope.launch { post("avatar", mapOf("avatar" to data), "Аватара обновлена") }
+        app.themeStore.avatar = data
+        decodeImage(data)?.let { b.avatar.setImageBitmap(it) }
+        val vm = viewLifecycleOwner
+        vm.lifecycleScope.launch { post("avatar", mapOf("avatar" to data), "Аватара обновлена") }
     }
 
     override fun onCreateView(inflater: LayoutInflater, c: ViewGroup?, s: Bundle?) =
@@ -45,41 +47,52 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, state: Bundle?) {
         val app = requireActivity().application as App
         viewLifecycleOwner.lifecycleScope.launch {
-            runCatching { app.tickets.profile() }
-                .onSuccess { p ->
-                    binding.username.text = "@${p.username}"
-                    binding.displayName.setText(p.displayName)
-                    if (p.avatar.isNotBlank()) {
-                        avatarData = p.avatar
-                        decodeImage(p.avatar)?.let { binding.avatar.setImageBitmap(it) }
-                    } else if (app.themeStore.avatar.isNotBlank()) {
-                        avatarData = app.themeStore.avatar
-                        decodeImage(avatarData)?.let { binding.avatar.setImageBitmap(it) }
-                    }
-                }
-                .onFailure { binding.status.text = it.message ?: getString(R.string.error_generic) }
+            val p = try {
+                app.tickets.profile()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _binding?.status?.text = e.message ?: getString(R.string.error_generic)
+                return@launch
+            }
+            val b = _binding ?: return@launch
+            b.username.text = "@${p.username}"
+            b.displayName.setText(p.displayName)
+            if (p.avatar.isNotBlank()) {
+                avatarData = p.avatar
+                decodeImage(p.avatar)?.let { b.avatar.setImageBitmap(it) }
+            } else if (app.themeStore.avatar.isNotBlank()) {
+                avatarData = app.themeStore.avatar
+                decodeImage(avatarData)?.let { b.avatar.setImageBitmap(it) }
+            }
         }
         binding.pickAvatar.setOnClickListener {
             val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
             pickImage.launch(Intent.createChooser(intent, getString(R.string.change_avatar)))
         }
         binding.saveName.setOnClickListener {
-            val name = binding.displayName.text.toString().trim()
-            if (name.isEmpty()) { binding.status.text = "Имя не может быть пустым"; return@setOnClickListener }
+            val b = _binding ?: return@setOnClickListener
+            val name = b.displayName.text.toString().trim()
+            if (name.isEmpty()) { b.status.text = "Имя не может быть пустым"; return@setOnClickListener }
             viewLifecycleOwner.lifecycleScope.launch { post("name", mapOf("display_name" to name), "Имя обновлено") }
         }
         binding.savePassword.setOnClickListener {
-            val cur = binding.currentPassword.text.toString()
-            val new = binding.newPassword.text.toString()
-            val confirm = binding.confirmPassword.text.toString()
-            if (new.length < 8) { binding.status.text = "Новый пароль — минимум 8 символов"; return@setOnClickListener }
-            if (new != confirm) { binding.status.text = "Пароли не совпадают"; return@setOnClickListener }
-            viewLifecycleOwner.lifecycleScope.launch {
-                post("password", mapOf("current_password" to cur, "new_password" to new,
-                    "confirm_password" to confirm), "Пароль изменён")
-                binding.currentPassword.text?.clear()
-                binding.newPassword.text?.clear()
-                binding.confirmPassword.text?.clear()
+            val b = _binding ?: return@setOnClickListener
+            val cur = b.currentPassword.text.toString()
+            val new = b.newPassword.text.toString()
+            val confirm = b.confirmPassword.text.toString()
+            if (new.length < 8) { b.status.text = "Новый пароль — минимум 8 символов"; return@setOnClickListener }
+            if (new != confirm) { b.status.text = "Пароли не совпадают"; return@setOnClickListener }
+            val vm = viewLifecycleOwner
+            vm.lifecycleScope.launch {
+                if (post("password", mapOf("current_password" to cur, "new_password" to new,
+                        "confirm_password" to confirm), "Пароль изменён")) {
+                    _binding?.let { curB ->
+                        curB.currentPassword.text?.clear()
+                        curB.newPassword.text?.clear()
+                        curB.confirmPassword.text?.clear()
+                    }
+                }
             }
         }
         val themes = mapOf(R.id.themeDark to ThemeStore.THEME_DARK,
@@ -88,25 +101,36 @@ class ProfileFragment : Fragment() {
             binding.themeGroup.check(it)
         }
         binding.themeGroup.setOnCheckedChangeListener { _, id ->
+            val act = activity ?: return@setOnCheckedChangeListener
             val t = themes[id] ?: return@setOnCheckedChangeListener
             app.themeStore.theme = t
             app.applyTheme()
-            requireActivity().recreate()
+            act.recreate()
         }
     }
 
-    private suspend fun post(action: String, payload: Map<String, String>, success: String) {
-        try {
-            (requireActivity().application as App).tickets.updateProfile(action, payload)
-            binding.status.text = success
-            Toast.makeText(requireContext(), success, Toast.LENGTH_SHORT).show()
+    /** Возвращает true, если запрос успешен (нужно для очистки полей пароля). */
+    private suspend fun post(action: String, payload: Map<String, String>, success: String): Boolean {
+        val app = activity?.application as? App ?: return false
+        val ctx = context
+        return try {
+            app.tickets.updateProfile(action, payload)
+            _binding?.status?.text = success
+            if (ctx != null) Toast.makeText(ctx, success, Toast.LENGTH_SHORT).show()
+            true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            binding.status.text = (e as? ApiException)?.message ?: e.message ?: getString(R.string.error_generic)
+            val msg = (e as? ApiException)?.message ?: e.message ?: getString(R.string.error_generic)
+            _binding?.status?.text = msg
+            if (ctx != null) Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            false
         }
     }
 
     private fun encodeImage(uri: Uri): String? {
-        val raw = requireContext().contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val ctx = context ?: return null
+        val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
         val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
         val scaled = Bitmap.createScaledBitmap(bitmap, 256, 256, true)
         val out = ByteArrayOutputStream()

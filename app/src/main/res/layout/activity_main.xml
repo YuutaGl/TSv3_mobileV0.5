@@ -11,10 +11,13 @@
     <FrameLayout android:id="@+id/content" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1" />
 
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:background="@color/bg_panel"
-        app:itemIconTint="@color/nav_tint" app:itemTextColor="@color/nav_tint"
-        app:labelVisibilityMode="labeled" app:menu="@menu/menu_bottom"
-        xmlns:app="http://schemas.android.com/apk/res-auto" />
+    <!-- Своя нижняя панель на 6 разделов: материал-контейнер с меню
+         поддерживает максимум 5 пунктов и падает с IllegalArgumentException. -->
+    <LinearLayout
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:orientation="horizontal"
+        android:background="@color/bg_panel"
+        android:elevation="8dp" />
 </LinearLayout>

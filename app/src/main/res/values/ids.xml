@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Стабильные id разделов для собственной нижней панели (6 пунктов). -->
+    <item name="nav_home" type="id" />
+    <item name="nav_tickets" type="id" />
+    <item name="nav_overdue" type="id" />
+    <item name="nav_map" type="id" />
+    <item name="nav_analytics" type="id" />
+    <item name="nav_profile" type="id" />
+</resources>

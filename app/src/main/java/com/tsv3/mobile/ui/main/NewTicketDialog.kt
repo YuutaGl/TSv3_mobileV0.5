@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import com.tsv3.mobile.App
 import com.tsv3.mobile.R
 import com.tsv3.mobile.databinding.DialogNewTicketBinding
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class NewTicketDialog : DialogFragment() {
@@ -20,16 +21,28 @@ class NewTicketDialog : DialogFragment() {
     override fun onCreateDialog(state: Bundle?): Dialog {
         _binding = DialogNewTicketBinding.inflate(LayoutInflater.from(requireContext()))
         val view = binding.root
-        lifecycleScope.launch {
-            runCatching { (requireActivity().application as App).tickets.catalogs() }
-                .onSuccess { cat ->
-                    binding.category.adapter = ArrayAdapter(requireContext(),
-                        android.R.layout.simple_spinner_item, cat.categories).apply {
-                        setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                    }
+        val host = activity as? MainActivity
+        val app = host?.application as? App
+
+        if (host != null && app != null) {
+            lifecycleScope.launch {
+                val cat = try {
+                    app.tickets.catalogs()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    host.let { Toast.makeText(it, e.message ?: it.getString(R.string.error_generic), Toast.LENGTH_SHORT).show() }
+                    return@launch
                 }
-                .onFailure { Toast.makeText(requireContext(), it.message, Toast.LENGTH_SHORT).show() }
+                val b = _binding ?: return@launch
+                val ctx = b.root.context
+                b.category.adapter = ArrayAdapter(ctx,
+                    android.R.layout.simple_spinner_item, cat.categories).apply {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+            }
         }
+
         return AlertDialog.Builder(requireContext())
             .setTitle(R.string.new_ticket)
             .setView(view)
@@ -38,22 +51,30 @@ class NewTicketDialog : DialogFragment() {
             .create().apply {
                 setOnShowListener { d ->
                     getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val category = binding.category.selectedItem?.toString().orEmpty()
-                        val address = binding.address.text.toString().trim()
-                        val description = binding.description.text.toString().trim()
+                        val b = _binding ?: return@setOnClickListener
+                        val act = activity as? MainActivity ?: return@setOnClickListener
+                        val ap = act.application as? App ?: return@setOnClickListener
+                        val category = b.category.selectedItem?.toString().orEmpty()
+                        val address = b.address.text.toString().trim()
+                        val description = b.description.text.toString().trim()
                         if (category.isBlank() || address.isBlank() || description.isBlank()) {
-                            Toast.makeText(requireContext(), "Заполните категорию, адрес и описание", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(act, "Заполните категорию, адрес и описание", Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
-                        lifecycleScope.launch {
+                        val vm = viewLifecycleOwner
+                        vm.lifecycleScope.launch {
                             try {
-                                val t = (requireActivity().application as App).tickets.createTicket(
-                                    category, address, description, "Новая")
-                                Toast.makeText(requireContext(), getString(R.string.created_ok, t.number), Toast.LENGTH_LONG).show()
-                                (requireActivity() as MainActivity).requestRefresh()
-                                d.dismiss()
+                                val t = ap.tickets.createTicket(category, address, description, "Новая")
+                                if (activity == null) return@launch
+                                Toast.makeText(act, act.getString(R.string.created_ok, t.number), Toast.LENGTH_LONG).show()
+                                act.requestRefresh()
+                                if (isAdded) d.dismiss()
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
-                                Toast.makeText(requireContext(), e.message ?: getString(R.string.error_generic), Toast.LENGTH_LONG).show()
+                                if (activity != null) {
+                                    Toast.makeText(act, e.message ?: act.getString(R.string.error_generic), Toast.LENGTH_LONG).show()
+                                }
                             }
                         }
                     }

@@ -16,6 +16,7 @@ import com.tsv3.mobile.databinding.FragmentTicketsListBinding
 import com.tsv3.mobile.data.network.UnauthorizedException
 import com.tsv3.mobile.data.network.dto.TicketItem
 import com.tsv3.mobile.data.network.dto.TicketStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -42,10 +43,17 @@ class TicketsListFragment : Fragment() {
 
         val host = requireActivity() as MainActivity
         viewLifecycleOwner.lifecycleScope.launch {
-            val catalogs = runCatching { (requireActivity().application as App).tickets.catalogs() }
-                .getOrElse { com.tsv3.mobile.data.network.dto.Catalogs(
-                    TicketStatus.ALL, TicketStatus.ALL) }
-            FilterPanel(binding.filters.root).setup(catalogs, host.filters.value!!) { host.applyFilters(it) }
+            val catalogs = try {
+                (host.application as App).tickets.catalogs()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tsv3.mobile.data.network.dto.Catalogs(TicketStatus.ALL, TicketStatus.ALL)
+            }
+            val b = _binding ?: return@launch
+            FilterPanel(b.filters.root).setup(catalogs, host.filters.value ?: com.tsv3.mobile.data.repository.TicketFilters()) {
+                host.applyFilters(it)
+            }
         }
         host.filters.observe(viewLifecycleOwner) { load() }
         host.refreshTick.observe(viewLifecycleOwner) { load() }
@@ -54,24 +62,32 @@ class TicketsListFragment : Fragment() {
 
     private fun load() {
         loadJob?.cancel()
+        val host = activity as? MainActivity ?: return
+        val app = host.application as? App ?: return
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            binding.progress.visibility = View.VISIBLE
+            val b = _binding ?: return@launch
+            b.progress.visibility = View.VISIBLE
             try {
-                val f = (requireActivity() as MainActivity).filters.value!!
-                val result = (requireActivity().application as App).tickets.tickets(f, page = page)
+                val f = host.filters.value ?: com.tsv3.mobile.data.repository.TicketFilters()
+                val result = app.tickets.tickets(f, page = page)
+                val cur = _binding ?: return@launch
                 totalPages = result.pages.coerceAtLeast(1)
                 if (page == 1) items.clear()
                 items.addAll(result.items)
-                binding.empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-                binding.loadMore.visibility = if (page < totalPages) View.VISIBLE else View.GONE
+                cur.empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                cur.loadMore.visibility = if (page < totalPages) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                binding.empty.visibility = View.VISIBLE
-                binding.empty.text = e.message ?: getString(R.string.error_generic)
-                if (e is UnauthorizedException) (requireActivity() as MainActivity).handleError(e)
+                _binding?.empty?.let {
+                    it.visibility = View.VISIBLE
+                    it.text = e.message ?: getString(R.string.error_generic)
+                }
+                if (e is UnauthorizedException) host.handleError(e)
             } finally {
-                binding.progress.visibility = View.GONE
-                binding.refresh.isRefreshing = false
+                _binding?.progress?.visibility = View.GONE
+                _binding?.refresh?.isRefreshing = false
             }
         }
     }

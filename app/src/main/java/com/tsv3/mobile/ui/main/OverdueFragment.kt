@@ -15,6 +15,7 @@ import com.tsv3.mobile.databinding.FragmentOverdueBinding
 import com.tsv3.mobile.data.network.UnauthorizedException
 import com.tsv3.mobile.data.network.dto.OverdueItem
 import com.tsv3.mobile.data.network.dto.TicketStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -33,9 +34,17 @@ class OverdueFragment : Fragment() {
         binding.recycler.adapter = adapter
         val host = requireActivity() as MainActivity
         viewLifecycleOwner.lifecycleScope.launch {
-            val cat = runCatching { (requireActivity().application as App).tickets.catalogs() }
-                .getOrElse { com.tsv3.mobile.data.network.dto.Catalogs(TicketStatus.ALL, TicketStatus.ALL) }
-            FilterPanel(binding.filters.root).setup(cat, host.filters.value!!) { host.applyFilters(it) }
+            val cat = try {
+                (host.application as App).tickets.catalogs()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.tsv3.mobile.data.network.dto.Catalogs(TicketStatus.ALL, TicketStatus.ALL)
+            }
+            val b = _binding ?: return@launch
+            FilterPanel(b.filters.root).setup(cat, host.filters.value ?: com.tsv3.mobile.data.repository.TicketFilters()) {
+                host.applyFilters(it)
+            }
         }
         host.filters.observe(viewLifecycleOwner) { load() }
         host.refreshTick.observe(viewLifecycleOwner) { load() }
@@ -44,19 +53,29 @@ class OverdueFragment : Fragment() {
 
     private fun load() {
         loadJob?.cancel()
+        val host = activity as? MainActivity ?: return
+        val app = host.application as? App ?: return
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            binding.progress.visibility = View.VISIBLE
+            val b = _binding ?: return@launch
+            b.progress.visibility = View.VISIBLE
             try {
-                val f = (requireActivity() as MainActivity).filters.value!!
-                val result = (requireActivity().application as App).tickets.overdue(f)
+                val f = host.filters.value ?: com.tsv3.mobile.data.repository.TicketFilters()
+                val result = app.tickets.overdue(f)
+                val cur = _binding ?: return@launch
                 items.clear(); items.addAll(result)
-                binding.empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                cur.empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                binding.empty.visibility = View.VISIBLE
-                if (e is UnauthorizedException) (requireActivity() as MainActivity).handleError(e)
-                else binding.empty.text = e.message ?: getString(R.string.error_generic)
-            } finally { binding.progress.visibility = View.GONE }
+                _binding?.empty?.let {
+                    it.visibility = View.VISIBLE
+                    if (e !is UnauthorizedException) it.text = e.message ?: getString(R.string.error_generic)
+                }
+                if (e is UnauthorizedException) host.handleError(e)
+            } finally {
+                _binding?.progress?.visibility = View.GONE
+            }
         }
     }
 

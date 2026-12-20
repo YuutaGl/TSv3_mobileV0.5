@@ -26,7 +26,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Configuration.getInstance().userAgentValue = "TSv3Mobile/V0.5 (android)"
+        Configuration.getInstance().userAgentValue = "TSv3Mobile/V0.6 (android)"
         serverConfig = ServerConfigStore(this)
         themeStore = ThemeStore(this)
         applyTheme()

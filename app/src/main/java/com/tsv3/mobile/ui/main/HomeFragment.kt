@@ -13,6 +13,7 @@ import com.tsv3.mobile.R
 import com.tsv3.mobile.databinding.FragmentHomeBinding
 import com.tsv3.mobile.data.network.UnauthorizedException
 import com.tsv3.mobile.data.network.dto.TicketItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -39,26 +40,33 @@ class HomeFragment : Fragment() {
 
     private fun load() {
         job?.cancel()
+        val host = activity as? MainActivity ?: return
+        val app = host.application as? App ?: return
         job = viewLifecycleOwner.lifecycleScope.launch {
-            binding.progress.visibility = View.VISIBLE
-            val host = requireActivity() as MainActivity
+            val b = _binding ?: return@launch
+            b.progress.visibility = View.VISIBLE
             try {
-                val app = requireActivity().application as App
-                val stats = app.tickets.analytics(host.filters.value!!)
+                val filters = host.filters.value ?: return@launch
+                val stats = app.tickets.analytics(filters)
                 val total = stats.total.coerceAtLeast(1)
-                binding.ringTotal.set(stats.total.toString(), 1f)
-                binding.ringDone.set("${stats.completedPercent}%", (stats.completedPercent / 100.0).toFloat())
-                binding.ringOverdue.set(stats.overdue.toString(), (stats.overdue.toDouble() / total).toFloat())
-                val result = app.tickets.tickets(host.filters.value!!, page = page, perPage = 20)
+                val result = app.tickets.tickets(filters, page = page, perPage = 20)
+                val cur = _binding ?: return@launch
+                cur.ringTotal.set(stats.total.toString(), 1f)
+                cur.ringDone.set("${stats.completedPercent}%", (stats.completedPercent / 100.0).toFloat())
+                cur.ringOverdue.set(stats.overdue.toString(), (stats.overdue.toDouble() / total).toFloat())
                 pages = result.pages.coerceAtLeast(1)
                 items.clear(); items.addAll(result.items)
                 adapter.notifyDataSetChanged()
-                binding.feedCount.text = getString(R.string.feed_count, result.total)
-                binding.feedPage.text = getString(R.string.feed_page, page, pages)
+                cur.feedCount.text = getString(R.string.feed_count, result.total)
+                cur.feedPage.text = getString(R.string.feed_page, page, pages)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                binding.feedCount.text = e.message ?: getString(R.string.error_generic)
+                _binding?.feedCount?.text = e.message ?: getString(R.string.error_generic)
                 if (e is UnauthorizedException) host.handleError(e)
-            } finally { binding.progress.visibility = View.GONE }
+            } finally {
+                _binding?.progress?.visibility = View.GONE
+            }
         }
     }
 

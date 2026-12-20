@@ -1,11 +1,15 @@
 package com.tsv3.mobile.ui.main
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.tsv3.mobile.App
@@ -16,6 +20,7 @@ import com.tsv3.mobile.data.network.UnauthorizedException
 import com.tsv3.mobile.data.network.dto.MapConfig
 import com.tsv3.mobile.data.network.dto.MapPoint
 import com.tsv3.mobile.data.network.dto.TicketStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,14 +54,23 @@ class TicketsMapFragment : Fragment() {
         map.controller.setCenter(GeoPoint(DEFAULT_LAT, DEFAULT_LON))
 
         viewLifecycleOwner.lifecycleScope.launch {
-            runCatching { (requireActivity().application as App).tickets.mapConfig() }
-                .onSuccess { cfg ->
-                    config = cfg
-                    map.controller.setZoom(cfg.zoom)
-                    map.controller.setCenter(GeoPoint(cfg.centerLat, cfg.centerLon))
-                    applyLayer(map)
-                }
-                .onFailure { (requireActivity() as MainActivity).handleError(it) }
+            val host = activity as? MainActivity ?: return@launch
+            val app = host.application as? App ?: return@launch
+            val cfg = try {
+                app.tickets.mapConfig()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                host.handleError(e)
+                null
+            }
+            if (_binding == null) return@launch
+            if (cfg != null) {
+                config = cfg
+                map.controller.setZoom(cfg.zoom)
+                map.controller.setCenter(GeoPoint(cfg.centerLat, cfg.centerLon))
+                applyLayer(map)
+            }
             loadPoints(force = true)
         }
 
@@ -71,13 +85,32 @@ class TicketsMapFragment : Fragment() {
             applyLayer(map)
         }
 
+        // Без выданного разрешения enableMyLocation() в osmdroid может бросить SecurityException.
         locationOverlay = MyLocationNewOverlay(GpsMyLocationProvider(requireContext()), map)
-            .apply { enableMyLocation(); enableFollowLocation() }
         map.overlays.add(locationOverlay)
+        enableLocationOverlay()
 
         val host = requireActivity() as MainActivity
         host.filters.observe(viewLifecycleOwner) { scheduleLoad() }
         host.refreshTick.observe(viewLifecycleOwner) { loadPoints(force = true) }
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val ctx = context ?: return false
+        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Вызывается также из MainActivity после выдачи разрешения. */
+    fun enableLocationOverlay() {
+        val overlay = locationOverlay ?: return
+        if (!hasLocationPermission()) return
+        runCatching {
+            overlay.enableMyLocation()
+            overlay.enableFollowLocation()
+        }
     }
 
     /** Настоящие тайлы Esri/OSM с дорогами и подписями — не пустая сетка. */
@@ -102,8 +135,7 @@ class TicketsMapFragment : Fragment() {
     }
 
     private fun scheduleLoad() {
-        loadJob?.cancel()
-        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             delay(SETTLE_DELAY_MS)
             loadPoints(force = false)
         }
@@ -111,41 +143,50 @@ class TicketsMapFragment : Fragment() {
 
     private fun loadPoints(force: Boolean) {
         loadJob?.cancel()
+        val host = activity as? MainActivity ?: return
+        val app = host.application as? App ?: return
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            val b = _binding ?: return@launch
             // Первая загрузка — по границам города из конфига: все заявки видны сразу,
             // а не только 6 точек в текущем зуме. Дальше — по области экрана.
             val cfgBounds = config
             val box = if (lastBox == null && cfgBounds != null) {
                 BoundingBox(cfgBounds.north, cfgBounds.east, cfgBounds.south, cfgBounds.west)
-            } else binding.map.boundingBox ?: return@launch
+            } else b.map.boundingBox ?: return@launch
             if (!force && lastBox != null && boxesClose(lastBox!!, box)) return@launch
             lastBox = box
-            binding.progress.visibility = View.VISIBLE
-            binding.pointsCount.setText(R.string.map_loading)
+            b.progress.visibility = View.VISIBLE
+            b.pointsCount.setText(R.string.map_loading)
             try {
-                val f: TicketFilters = (requireActivity() as MainActivity).filters.value!!
-                val r = (requireActivity().application as App).tickets.points(
+                val f: TicketFilters = host.filters.value ?: TicketFilters()
+                val r = app.tickets.points(
                     west = box.lonWest, south = box.latSouth, east = box.lonEast, north = box.latNorth,
-                    zoom = binding.map.zoomLevelDouble.toInt(), status = f.status, category = f.category,
+                    zoom = b.map.zoomLevelDouble.toInt(), status = f.status, category = f.category,
                     query = f.query, dateFrom = f.dateFrom, dateTo = f.dateTo
                 )
+                if (_binding == null) return@launch
                 renderMarkers(r.points)
                 if (r.points.isNotEmpty()) {
-                    val box = org.osmdroid.util.BoundingBox.fromGeoPoints(r.points.map { GeoPoint(it.lat, it.lon) })
-                    binding.map.zoomToBoundingBox(box, true)
+                    val bounds = org.osmdroid.util.BoundingBox.fromGeoPoints(r.points.map { GeoPoint(it.lat, it.lon) })
+                    _binding?.map?.zoomToBoundingBox(bounds, true)
                 }
-                binding.pointsCount.text = if (r.truncated) {
-                    getString(R.string.map_truncated, r.points.size, r.totalInView)
-                } else getString(R.string.map_points, r.points.size)
+                _binding?.pointsCount?.text = if (r.truncated) {
+                    host.getString(R.string.map_truncated, r.points.size, r.totalInView)
+                } else host.getString(R.string.map_points, r.points.size)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                binding.pointsCount.text = e.message ?: getString(R.string.error_generic)
-                if (e is UnauthorizedException) (requireActivity() as MainActivity).handleError(e)
-            } finally { binding.progress.visibility = View.GONE }
+                _binding?.pointsCount?.text = e.message ?: host.getString(R.string.error_generic)
+                if (e is UnauthorizedException) host.handleError(e)
+            } finally {
+                _binding?.progress?.visibility = View.GONE
+            }
         }
     }
 
     private fun renderMarkers(points: List<MapPoint>) {
-        val map = binding.map
+        val b = _binding ?: return
+        val map = b.map
         map.overlays.removeAll(markers); markers.clear()
         points.forEach { p ->
             val marker = Marker(map).apply {
@@ -153,7 +194,7 @@ class TicketsMapFragment : Fragment() {
                 title = p.number
                 snippet = p.address
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                icon = androidx.core.content.ContextCompat.getDrawable(requireContext(), when (TicketStatus.tone(p.status)) {
+                icon = ContextCompat.getDrawable(requireContext(), when (TicketStatus.tone(p.status)) {
                     "new" -> R.drawable.pin_new
                     "work" -> R.drawable.pin_work
                     "done" -> R.drawable.pin_done
@@ -171,8 +212,23 @@ class TicketsMapFragment : Fragment() {
     }
 
     private fun goToMyLocation() {
+        if (!hasLocationPermission()) {
+            Toast.makeText(requireContext(), R.string.location_denied, Toast.LENGTH_SHORT).show()
+            ActivityCompat.requestPermissions(
+                requireActivity(),
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                MainActivity.REQ_LOCATION
+            )
+            return
+        }
         val loc: Location? = locationOverlay?.lastFix
-        if (loc == null) { Toast.makeText(requireContext(), R.string.location_denied, Toast.LENGTH_SHORT).show(); return }
+        if (loc == null) {
+            Toast.makeText(requireContext(), R.string.location_denied, Toast.LENGTH_SHORT).show()
+            return
+        }
         binding.map.controller.animateTo(GeoPoint(loc.latitude, loc.longitude), ZOOM_MY_LOCATION, 600L)
     }
 
@@ -184,8 +240,11 @@ class TicketsMapFragment : Fragment() {
 
     override fun onDestroyView() {
         loadJob?.cancel()
-        binding.map.overlays.removeAll(markers); markers.clear()
-        locationOverlay?.disableMyLocation()
+        _binding?.map?.overlays?.removeAll(markers)
+        markers.clear()
+        runCatching { locationOverlay?.disableMyLocation() }
+        locationOverlay = null
+        tilesOverlay = null
         _binding = null
         super.onDestroyView()
     }
